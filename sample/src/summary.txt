@@ -1,0 +1,9 @@
+Summary for ObfuscationTestSample-obf.jar
+Decompiled with CFR 0.2.0 (FabricMC d28b102d)
+
+
+c2
+----------------------------
+
+a1f()
+  Unable to fully structure code
