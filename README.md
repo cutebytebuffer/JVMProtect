@@ -16,7 +16,8 @@
 
 ## Obfuscation Sample
 
-[Download Obfuscation Sample (.jar)](sample/ObfuscationTestSample-obf.jar)
+[Look at Obfuscation Sample (.jar)](sample/ObfuscationTestSample-obf.jar)
+[Look at Obfuscation Sample (.java)](sample/src)
 
 
 ## Disclaimer
