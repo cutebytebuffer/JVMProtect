@@ -1,21 +1,21 @@
 package cute.bytebuffer.passes;
 
-import cute.bytebuffer.core.TransformationContext;
+import cute.bytebuffer.core.ClassPool;
+import org.objectweb.asm.tree.ClassNode;
 
 public abstract class Pass {
-    private final String id;
 
-    protected Pass(String id) {
-        this.id = id;
-    }
 
-    public final String getId() {
-        return id;
+    protected final String name;
+
+    public Pass(String name) {
+        this.name = name;
     }
 
     public String getName() {
-        return getClass().getSimpleName();
+        return name;
     }
 
-    public abstract void apply(TransformationContext context);
+    public abstract void apply(ClassPool classPool);
+
 }

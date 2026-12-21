@@ -1,9 +1,8 @@
-package cute.bytebuffer.passes.impl.constants;
+package cute.bytebuffer.passes.impl;
 
 import cute.bytebuffer.core.ClassPool;
-import cute.bytebuffer.core.TransformationContext;
 import cute.bytebuffer.passes.Pass;
-import cute.bytebuffer.util.TemplateLoader;
+import cute.bytebuffer.utils.ClassNodeUtil;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.InsnList;
@@ -11,10 +10,11 @@ import org.objectweb.asm.tree.LdcInsnNode;
 import org.objectweb.asm.tree.MethodInsnNode;
 import org.objectweb.asm.tree.MethodNode;
 
+import java.util.ArrayList;
 import java.util.Random;
 
-import static cute.bytebuffer.util.InsnUtil.pushInt;
-import static cute.bytebuffer.util.InsnUtil.readStringConstant;
+import static cute.bytebuffer.utils.ClassNodeUtil.pushInt;
+import static cute.bytebuffer.utils.ClassNodeUtil.readStringConstant;
 import static org.objectweb.asm.Opcodes.INVOKESTATIC;
 
 public class StringObfuscationPass extends Pass {
@@ -22,20 +22,22 @@ public class StringObfuscationPass extends Pass {
     private static final String TEMPLATE = "cute/bytebuffer/runtime/Decryptor";
     private static final String DESC = "(Ljava/lang/String;I)Ljava/lang/String;";
 
+    private final Random random = new Random();
+
     public StringObfuscationPass() {
-        super("stringObfuscation");
+        super("StringObfuscationPass");
     }
 
     @Override
-    public void apply(TransformationContext context) {
-        ClassPool classPool = context.classPool();
-        Random random = context.randomFor(getId());
-        ClassNode decryptor = TemplateLoader.loadTemplate(TEMPLATE);
+    public void apply(ClassPool classPool) {
+        ClassNode decryptor = ClassNodeUtil.loadTemplate(TEMPLATE);
         String owner = decryptor.name;
 
-        for (ClassNode classNode : context.includedClasses()) {
+        for (ClassNode classNode : new ArrayList<>(classPool.classes.values())) {
+            if (classPool.isExcluded(classNode.name)) {
+                continue;
+            }
             for (MethodNode methodNode : classNode.methods) {
-                if (context.exclusions().isMethodExcluded(classNode, methodNode)) continue;
                 InsnList insns = methodNode.instructions;
 
                 for (AbstractInsnNode insn : insns.toArray()) {
@@ -57,8 +59,10 @@ public class StringObfuscationPass extends Pass {
             }
         }
 
-        classPool.addClass(decryptor);
+        classPool.classes.put(decryptor.name, decryptor);
     }
+
+
 
     private String encrypt(String value, int key) {
         char[] chars = value.toCharArray();

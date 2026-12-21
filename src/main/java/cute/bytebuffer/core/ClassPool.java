@@ -1,47 +1,57 @@
 package cute.bytebuffer.core;
 
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.tree.ClassNode;
 
-import java.util.Collection;
-import java.util.Collections;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.jar.JarFile;
 
-public final class ClassPool {
+public class ClassPool {
 
-    private final Map<String, ClassNode> classes = new LinkedHashMap<>();
-    private final Map<String, byte[]> resources = new LinkedHashMap<>();
+    public final Map<String, ClassNode> classes = new LinkedHashMap<>();
+    public final Map<String, byte[]> resources = new LinkedHashMap<>();
+    private final List<String> exclusions = new ArrayList<>();
 
-    public Collection<ClassNode> classes() {
-        return Collections.unmodifiableCollection(classes.values());
+    public ClassPool(Path jarPath) {
+        try (JarFile jar = new JarFile(jarPath.toFile())) {
+            jar.stream()
+                    .filter(entry -> !entry.isDirectory())
+                    .forEach(entry -> {
+                        try (var input = jar.getInputStream(entry)) {
+                            if (entry.getName().endsWith(".class")) {
+                                ClassNode node = new ClassNode();
+                                new ClassReader(input.readAllBytes()).accept(node, 0);
+                                classes.put(node.name, node);
+                            } else {
+                                resources.put(entry.getName(), input.readAllBytes());
+                            }
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    });
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
-    public ClassNode findClass(String name) {
-        return classes.get(name);
+
+    public void addExclusion(String internalPackagePrefix) {
+        exclusions.add(internalPackagePrefix);
     }
 
-    public void addClass(ClassNode node) {
-        classes.put(node.name, node);
+    public boolean isExcluded(String internalClassName) {
+        for (String prefix : exclusions) {
+            if (internalClassName.startsWith(prefix)) return true;
+        }
+        return false;
     }
 
-    public void replaceClasses(Collection<ClassNode> nodes) {
-        var snapshot = List.copyOf(nodes);
-        classes.clear();
-        snapshot.forEach(this::addClass);
-    }
-
-    public Map<String, byte[]> resources() {
-        return Collections.unmodifiableMap(resources);
-    }
-
-    public void addResource(String name, byte[] data) {
-        resources.put(name, data);
-    }
-
-    public void replaceResources(Map<String, byte[]> updated) {
-        var snapshot = new LinkedHashMap<>(updated);
-        resources.clear();
-        resources.putAll(snapshot);
+    public Collection<ClassNode> includedClasses() {
+        return classes.values().stream()
+                .filter(c -> !isExcluded(c.name))
+                .toList();
     }
 }

@@ -1,15 +1,12 @@
 package cute.bytebuffer;
 
-import cute.bytebuffer.config.Configuration;
-import cute.bytebuffer.config.ConfigurationLoader;
+import cute.bytebuffer.core.ClassPool;
+import cute.bytebuffer.core.JarWriter;
+import cute.bytebuffer.manager.PassManager;
+import cute.bytebuffer.passes.impl.*;
 import picocli.CommandLine;
 
-import java.io.IOException;
-import java.io.UncheckedIOException;
-import java.nio.file.FileAlreadyExistsException;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.concurrent.Callable;
 
 @CommandLine.Command(
         name = "JvmProtect",
@@ -17,54 +14,36 @@ import java.util.concurrent.Callable;
         version = "1.0.0",
         mixinStandardHelpOptions = true
 )
-public class Program implements Callable<Integer> {
+public class Program implements Runnable {
 
-    @CommandLine.Parameters(index = "0", arity = "0..1", description = "Path to the input JAR file")
+    PassManager passManager = new PassManager();
+
+    @CommandLine.Parameters(index = "0", description = "Path to the input JAR file")
     private Path input;
 
     @CommandLine.Option(names = {"-excludepkg", "--excludepkg"}, description = "Package to exclude")
     private String exclude;
 
-    @CommandLine.Option(names = {"-c", "--config"}, description = "Read JSON settings or choose where to generate them")
-    private Path config;
-
-    @CommandLine.Option(names = "--generate-config", description = "Write default settings to config.json or --config")
-    private boolean generateConfig;
-
-    @CommandLine.Spec
-    private CommandLine.Model.CommandSpec spec;
-
     @Override
-    public Integer call() {
-        var loader = new ConfigurationLoader();
-        var cli = spec.commandLine();
-        try {
-            if (generateConfig) {
-                if (input != null || exclude != null) {
-                    throw new IllegalArgumentException("--generate-config accepts only --config <path>");
-                }
-                Path target = config == null ? Path.of("config.json") : config;
-                loader.save(Configuration.defaults(), target);
-                cli.getOut().println("Created " + target);
-                return 0;
+    public void run() {
+        ClassPool classPool = new ClassPool(input);
+
+        if (exclude != null && !exclude.isBlank()) {
+            for (String pkg : exclude.split(",")) {
+                classPool.addExclusion(pkg.trim().replace('.', '/'));
             }
-            if (input == null || !Files.isRegularFile(input)) {
-                throw new IllegalArgumentException("Provide an existing input JAR or use --generate-config");
-            }
-            Path output = deriveOutputPath();
-            if (Files.exists(output) && (Files.isSameFile(input, output)
-                    || (config != null && Files.isSameFile(config, output)))) {
-                throw new IllegalArgumentException("Output would overwrite the input or configuration");
-            }
-            Configuration settings = config == null ? Configuration.defaults() : loader.load(config);
-            new JVMProtect().runConfigured(input, output, settings.withExtraExclusions(exclude));
-            return 0;
-        } catch (FileAlreadyExistsException e) {
-            cli.getErr().println("Refusing to overwrite " + e.getFile());
-        } catch (IllegalArgumentException | IOException | UncheckedIOException e) {
-            cli.getErr().println("Error: " + e.getMessage());
         }
-        return 1;
+
+        passManager.addPass(new StringObfuscationPass());
+        passManager.addPass(new NumberXorPass());
+        passManager.addPass(new OpaquePredicatePass());
+        passManager.addPass(new DeadCodePass());
+        passManager.addPass(new DebugInfoStripPass());
+        passManager.addPass(new ClassRenamePass());
+        passManager.addPass(new MethodFieldRenamePass());
+
+        passManager.applyPasses(classPool);
+        JarWriter.write(classPool, deriveOutputPath());
     }
 
     private Path deriveOutputPath() {

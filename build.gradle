@@ -12,9 +12,6 @@ repositories {
 }
 
 dependencies {
-    implementation 'com.fasterxml.jackson.core:jackson-databind:2.21.1'
-    implementation 'org.slf4j:slf4j-api:2.0.20'
-    runtimeOnly 'org.slf4j:slf4j-simple:2.0.20'
     testImplementation platform('org.junit:junit-bom:5.10.0')
     testImplementation 'org.junit.jupiter:junit-jupiter'
     implementation 'org.ow2.asm:asm-commons:9.11.1'
