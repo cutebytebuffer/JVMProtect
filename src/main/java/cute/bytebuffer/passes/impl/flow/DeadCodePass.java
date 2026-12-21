@@ -1,6 +1,6 @@
-package cute.bytebuffer.passes.impl;
+package cute.bytebuffer.passes.impl.flow;
 
-import cute.bytebuffer.core.ClassPool;
+import cute.bytebuffer.core.TransformationContext;
 import cute.bytebuffer.passes.Pass;
 import org.objectweb.asm.tree.AbstractInsnNode;
 import org.objectweb.asm.tree.ClassNode;
@@ -10,30 +10,26 @@ import org.objectweb.asm.tree.MethodNode;
 
 import java.util.Random;
 
-import static cute.bytebuffer.utils.ClassNodeUtil.pushInt;
+import static cute.bytebuffer.util.InsnUtil.pushInt;
 import static org.objectweb.asm.Opcodes.*;
 
 public class DeadCodePass extends Pass {
 
-    private static final double INSERT_CHANCE = 0.3;
-
-    private final Random random = new Random();
-
     public DeadCodePass() {
-        super("DeadCodePass");
+        super("deadCode");
     }
 
     @Override
-    public void apply(ClassPool classPool) {
-        for (ClassNode classNode : classPool.classes.values()) {
+    public void apply(TransformationContext context) {
+        Random random = context.randomFor(getId());
+        var settings = context.configuration().passes().deadCode();
+        for (ClassNode classNode : context.includedClasses()) {
             if ((classNode.access & ACC_INTERFACE) != 0) {
-                continue;
-            }
-            if (classPool.isExcluded(classNode.name)) {
                 continue;
             }
 
             for (MethodNode methodNode : classNode.methods) {
+                if (context.exclusions().isMethodExcluded(classNode, methodNode)) continue;
                 if ((methodNode.access & (ACC_ABSTRACT | ACC_NATIVE)) != 0) {
                     continue;
                 }
@@ -41,26 +37,26 @@ public class DeadCodePass extends Pass {
                     continue;
                 }
 
-                rewriteMethod(methodNode);
+                rewriteMethod(methodNode, random, settings.insertChance());
             }
         }
     }
 
-    private void rewriteMethod(MethodNode methodNode) {
+    private void rewriteMethod(MethodNode methodNode, Random random, double insertChance) {
         for (AbstractInsnNode insn : methodNode.instructions.toArray()) {
             if (insn.getOpcode() < 0) {
                 continue;
             }
-            if (random.nextDouble() >= INSERT_CHANCE) {
+            if (random.nextDouble() >= insertChance) {
                 continue;
             }
 
-            methodNode.instructions.insertBefore(insn, junkPair());
+            methodNode.instructions.insertBefore(insn, junkPair(random));
             methodNode.maxStack = Math.max(methodNode.maxStack, 1);
         }
     }
 
-    private InsnList junkPair() {
+    private InsnList junkPair(Random random) {
         InsnList out = new InsnList();
         out.add(pushInt(random.nextInt()));
         out.add(new InsnNode(POP));
