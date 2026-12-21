@@ -24,4 +24,3 @@
 ## Disclaimer
 This is not an obfuscator written for commercial use any somewhat skilled reverse engineer or ai will be able to reverse this easily.
 
-**Sample is currently outdated.**
