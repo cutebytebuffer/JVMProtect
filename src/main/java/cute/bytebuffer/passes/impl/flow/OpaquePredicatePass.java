@@ -1,8 +1,8 @@
-package cute.bytebuffer.passes.impl;
+package cute.bytebuffer.passes.impl.flow;
 
-import cute.bytebuffer.core.ClassPool;
+import cute.bytebuffer.core.TransformationContext;
 import cute.bytebuffer.passes.Pass;
-import cute.bytebuffer.utils.ClassNodeUtil;
+import cute.bytebuffer.util.ClassNodeUtil;
 import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
@@ -14,31 +14,28 @@ import org.objectweb.asm.tree.MethodNode;
 
 import java.util.Random;
 
-import static cute.bytebuffer.utils.ClassNodeUtil.pushInt;
+import static cute.bytebuffer.util.InsnUtil.pushInt;
 import static org.objectweb.asm.Opcodes.*;
 
 public class OpaquePredicatePass extends Pass {
 
     private static final String OP_FIELD = "op";
 
-    private final Random random = new Random();
-
     public OpaquePredicatePass() {
-        super("OpaquePredicatePass");
+        super("opaquePredicate");
     }
 
     @Override
-    public void apply(ClassPool classPool) {
-        for (ClassNode classNode : classPool.classes.values()) {
+    public void apply(TransformationContext context) {
+        Random random = context.randomFor(getId());
+        for (ClassNode classNode : context.includedClasses()) {
             if ((classNode.access & ACC_INTERFACE) != 0) {
-                continue;
-            }
-            if (classPool.isExcluded(classNode.name)) {
                 continue;
             }
 
             boolean wrapped = false;
             for (MethodNode methodNode : classNode.methods) {
+                if (context.exclusions().isMethodExcluded(classNode, methodNode)) continue;
                 if (!canWrap(methodNode)) {
                     continue;
                 }
@@ -47,7 +44,7 @@ public class OpaquePredicatePass extends Pass {
             }
 
             if (wrapped) {
-                injectField(classNode);
+                injectField(classNode, random);
             }
         }
     }
@@ -61,7 +58,6 @@ public class OpaquePredicatePass extends Pass {
         }
         return !methodNode.name.equals("<init>") && !methodNode.name.equals("<clinit>");
     }
-
 
     private InsnList guard(String owner) {
         LabelNode realStart = new LabelNode();
@@ -80,7 +76,7 @@ public class OpaquePredicatePass extends Pass {
         return out;
     }
 
-    private void injectField(ClassNode classNode) {
+    private void injectField(ClassNode classNode, Random random) {
         classNode.fields.add(new FieldNode(ACC_PRIVATE | ACC_STATIC | ACC_SYNTHETIC, OP_FIELD, "I", null, null));
 
         MethodNode clinit = ClassNodeUtil.findOrCreateClinit(classNode);
